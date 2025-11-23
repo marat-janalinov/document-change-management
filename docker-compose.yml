@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  # MCP Word Server (GongRzhe)
+  mcp-server:
+    build:
+      context: ./mcp-server
+      dockerfile: Dockerfile
+    container_name: mcp-word-server
+    environment:
+      - MCP_TRANSPORT=streamable-http
+      - MCP_HOST=0.0.0.0
+      - MCP_PORT=8000
+      - MCP_PATH=/mcp
+    volumes:
+      - ./data:/data
+    networks:
+      - app-network
+    ports:
+      - "9000:8000"
+
+  # Backend (FastAPI + Parlant Agent)
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: document-agent-backend
+    ports:
+      - "8000:8000"
+    environment:
+      - OPENAI_API_KEY=${OPENAI_API_KEY}
+      - MCP_SERVER_HOST=mcp-server
+      - MCP_SERVER_PORT=8000
+      - DATA_DIR=/data
+    volumes:
+      - ./data:/data
+      - ./backend:/app
+    depends_on:
+      - mcp-server
+    networks:
+      - app-network
+    command: uvicorn app:app --host 0.0.0.0 --port 8000
+
+  # Frontend (Nginx + Static files)
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: document-agent-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - backend
+    networks:
+      - app-network
+    environment:
+      - BACKEND_URL=http://backend:8000
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  data-volume:
